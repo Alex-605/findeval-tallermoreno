@@ -9,18 +9,34 @@ if (empty($_SESSION['usuario'])) {
     exit;
 }
 
-// Cambio de estado de una cita (lo usa el encargado en el mostrador)
+// Cambio de estado de una cita
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['cita_id'], $_POST['estado'])) {
-    $id = $_POST['cita_id'];
+    $id = filter_var($_POST['cita_id'], FILTER_VALIDATE_INT);
     $estado = $_POST['estado'];
-    mysqli_query($conn, "UPDATE citas SET estado = '$estado' WHERE id = $id");
+    $estados = ['pendiente', 'en_taller', 'listo', 'entregado'];
+
+    if ($id !== false && $id > 0 && in_array($estado, $estados, true)) {
+        $stmt = mysqli_prepare($conn, 'UPDATE citas SET estado = ? WHERE id = ?');
+        mysqli_stmt_bind_param($stmt, 'si', $estado, $id);
+        mysqli_stmt_execute($stmt);
+        mysqli_stmt_close($stmt);
+    }
 }
 
-// Añadir una observación a una cita (el mecánico va apuntando sobre la marcha)
+// Añadir una observación a una cita
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['nota_id'], $_POST['nota'])) {
-    $id = $_POST['nota_id'];
+    $id = filter_var($_POST['nota_id'], FILTER_VALIDATE_INT);
     $nota = $_POST['nota'];
-    mysqli_query($conn, "UPDATE citas SET observaciones = CONCAT(observaciones, ' $nota') WHERE id = $id");
+
+    if ($id !== false && $id > 0) {
+        $stmt = mysqli_prepare(
+            $conn,
+            "UPDATE citas SET observaciones = CONCAT(COALESCE(observaciones, ''), ' ', ?) WHERE id = ?"
+        );
+        mysqli_stmt_bind_param($stmt, 'si', $nota, $id);
+        mysqli_stmt_execute($stmt);
+        mysqli_stmt_close($stmt);
+    }
 }
 
 $res = mysqli_query($conn, 'SELECT c.id, c.fecha, c.matricula, c.tipo, c.estado, c.observaciones, cl.nombre AS cliente
@@ -42,7 +58,7 @@ $res = mysqli_query($conn, 'SELECT c.id, c.fecha, c.matricula, c.tipo, c.estado,
       <td><?php echo $fila['tipo']; ?></td>
       <td><?php echo calcular_precio($fila['tipo'], 60, 2); ?> EUR</td>
       <td><?php echo $fila['estado']; ?></td>
-      <td><?php echo $fila['observaciones']; ?></td>
+      <td><?php echo htmlspecialchars($fila['observaciones'] ?? '', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></td>
     </tr>
     <?php } ?>
   </table>
