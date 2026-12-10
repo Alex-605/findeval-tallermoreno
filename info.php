@@ -1,3 +1,9 @@
 <?php
-// Estado del servidor para el soporte
-phpinfo();
+session_start();
+
+if (empty($_SESSION['usuario'])) {
+    header('Location: login.php');
+    exit;
+}
+
+echo 'Servidor del Taller Moreno operativo';
